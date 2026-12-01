@@ -1,34 +1,69 @@
+<!--
+  =============================================================================
+  breathTAKING — Responsive Exhibition Flipbook
+  =============================================================================
+  Purpose:
+    Displays the 16-page exhibition catalogue using TurnJS (turn5.min.js) in a
+    responsive layout for desktop, tablet, and mobile devices.
+
+  Key Features:
+    - Dynamic viewport sizing (100dvh) with safe-area support for notched phones.
+    - Automatically switches between single-page mode (portrait / narrow mobile)
+      and double-page spread mode (landscape / desktop) on load and rotation.
+    - Maintains original page aspect ratio (600x900 per page / 1200x900 spread).
+    - Prevents getting stuck on the final page (page 16) via a Next/Restart
+      loop, swipe-left-to-restart on touchscreens, and an explicit Restart button.
+
+  Dependencies:
+    - ./extras/jquery.min.js
+    - ./lib/turn5.min.js
+    - ./pages/1.jpg ... ./pages/16.jpg
+  =============================================================================
+-->
 <!doctype html>
 <html lang="en">
 
 <head>
 	<meta charset="utf-8" />
+	<!-- Use device width and allow notch/Dynamic Island safe-area insets in landscape -->
 	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 	<title>breathTAKING</title>
 
 	<style>
+		/* =====================================================================
+		   Flipbook Layout & Responsive Styles
+		   - Uses Flexbox + 100dvh so the flipbook stays centered on any screen
+		     and adapts cleanly when mobile browser address bars show/hide.
+		   - Avoids CSS transform scaling, which breaks TurnJS corner-drag math.
+		   ===================================================================== */
+
+		/* Consistent box model across all elements */
 		*, *::before, *::after {
 			box-sizing: border-box;
 		}
 
+		/* Lock page scrolling so touch swipes turn pages instead of scrolling */
 		html, body {
 			width: 100%;
 			height: 100%;
 			margin: 0;
 			padding: 0;
 			overflow: hidden;
-			overscroll-behavior: none; /* Prevents mobile rubber-band / pull-to-refresh */
+			overscroll-behavior: none; /* Disables mobile pull-to-refresh / bounce */
 			background-color: #fcfcfc;
+			font-family: system-ui, -apple-system, sans-serif;
 		}
 
+		/* Full-screen column wrapper: book stage on top, controls bar below */
 		.flipbook-viewport {
 			width: 100%;
-			height: 100dvh; /* Adapts cleanly as mobile address bars show/hide */
+			height: 100dvh;
 			display: flex;
+			flex-direction: column;
 			align-items: center;
-			justify-content: center;
+			justify-content: space-between;
 			overflow: hidden;
-			touch-action: none; /* Improves touch-drag page flipping */
+			/* Respect phone notches and rounded corners in both orientations */
 			padding:
 				max(8px, env(safe-area-inset-top))
 				max(8px, env(safe-area-inset-right))
@@ -36,12 +71,25 @@
 				max(8px, env(safe-area-inset-left));
 		}
 
+		/* Flexible stage area measured by JS to size the flipbook accurately */
+		.book-stage {
+			flex: 1;
+			min-height: 0;
+			width: 100%;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			touch-action: none; /* Ensures smooth touch-drag page peeling */
+		}
+
+		/* Centers the TurnJS flipbook instance inside the stage */
 		.flipbook-viewport .container {
 			display: flex;
 			align-items: center;
 			justify-content: center;
 		}
 
+		/* Individual catalogue page styling */
 		.flipbook-viewport .page {
 			background-color: white;
 			background-repeat: no-repeat;
@@ -50,64 +98,127 @@
 			box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
 		}
 
+		/* Prevent accidental image selection while dragging pages */
 		.flipbook-viewport .page img {
 			user-select: none;
 			margin: 0;
 		}
 
+		/* Subtle drop shadow around the book spread */
 		.flipbook-viewport .shadow {
 			transition: box-shadow 0.5s;
 			box-shadow: 0 0 20px #ccc;
 		}
+
+		/* Bottom navigation bar for Prev / Page Indicator / Next / Restart */
+		.controls {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			gap: 10px;
+			padding: 8px 12px 4px;
+			flex-shrink: 0;
+		}
+
+		.controls button {
+			appearance: none;
+			border: 1px solid #d4d4d4;
+			background: #ffffff;
+			color: #222;
+			padding: 6px 12px;
+			border-radius: 6px;
+			font-size: 14px;
+			cursor: pointer;
+			touch-action: manipulation; /* Removes 300ms tap delay on mobile */
+		}
+
+		.controls button:active {
+			background: #efefef;
+		}
+
+		.page-indicator {
+			font-size: 13px;
+			color: #555;
+			min-width: 56px;
+			text-align: center;
+		}
 	</style>
 
+	<!-- Flipbook library dependencies -->
 	<script type="text/javascript" src="./extras/jquery.min.js"></script>
 	<script type="text/javascript" src="./lib/turn5.min.js"></script>
 </head>
 
 <body>
 
+	<!-- Main responsive viewport -->
 	<div class="flipbook-viewport">
-		<div class="container">
-			<div class="flipbook">
-				<div style="background-image:url('pages/1.jpg')"></div>
-				<div style="background-image:url('pages/2.jpg')"></div>
-				<div style="background-image:url('pages/3.jpg')"></div>
-				<div style="background-image:url('pages/4.jpg')"></div>
-				<div style="background-image:url('pages/5.jpg')"></div>
-				<div style="background-image:url('pages/6.jpg')"></div>
-				<div style="background-image:url('pages/7.jpg')"></div>
-				<div style="background-image:url('pages/8.jpg')"></div>
-				<div style="background-image:url('pages/9.jpg')"></div>
-				<div style="background-image:url('pages/10.jpg')"></div>
-				<div style="background-image:url('pages/11.jpg')"></div>
-				<div style="background-image:url('pages/12.jpg')"></div>
-				<div style="background-image:url('pages/13.jpg')"></div>
-				<div style="background-image:url('pages/14.jpg')"></div>
-				<div style="background-image:url('pages/15.jpg')"></div>
-				<div style="background-image:url('pages/16.jpg')"></div>
+
+		<!-- Book stage: TurnJS is sized to fit inside this region -->
+		<div class="book-stage" id="book-stage">
+			<div class="container">
+				<!-- Catalogue pages (1 through 16) -->
+				<div class="flipbook">
+					<div style="background-image:url('pages/1.jpg')"></div>
+					<div style="background-image:url('pages/2.jpg')"></div>
+					<div style="background-image:url('pages/3.jpg')"></div>
+					<div style="background-image:url('pages/4.jpg')"></div>
+					<div style="background-image:url('pages/5.jpg')"></div>
+					<div style="background-image:url('pages/6.jpg')"></div>
+					<div style="background-image:url('pages/7.jpg')"></div>
+					<div style="background-image:url('pages/8.jpg')"></div>
+					<div style="background-image:url('pages/9.jpg')"></div>
+					<div style="background-image:url('pages/10.jpg')"></div>
+					<div style="background-image:url('pages/11.jpg')"></div>
+					<div style="background-image:url('pages/12.jpg')"></div>
+					<div style="background-image:url('pages/13.jpg')"></div>
+					<div style="background-image:url('pages/14.jpg')"></div>
+					<div style="background-image:url('pages/15.jpg')"></div>
+					<div style="background-image:url('pages/16.jpg')"></div>
+				</div>
 			</div>
 		</div>
+
+		<!-- Bottom navigation controls -->
+		<div class="controls">
+			<button type="button" id="prev-btn">&lsaquo; Prev</button>
+			<span class="page-indicator" id="page-indicator">1 / 16</span>
+			<button type="button" id="next-btn">Next &rsaquo;</button>
+			<button type="button" id="restart-btn" title="Back to cover">&#8634; Restart</button>
+		</div>
+
 	</div>
 
 	<script type="text/javascript">
-		let turn;
-		let resizeTimer;
+		/* =====================================================================
+		   Flipbook Controller Script
+		   - Calculates optimal flipbook dimensions and display mode ('single' vs
+		     'double') based on available stage size and device orientation.
+		   - Handles mobile rotation and window resizing with a short debounce.
+		   - Provides navigation, end-of-book auto-restart, and a clean DOM
+		     rebuild fallback if TurnJS becomes unresponsive or lacks live resize.
+		   ===================================================================== */
 
-		// Single page is 600x900 (2:3). Double spread is 1200x900 (4:3).
+		let turn;                  // Active TurnJS instance
+		let resizeTimer;           // Debounce timer for resize / rotation events
+		let originalPagesHTML = ''; // Clean HTML snapshot of the 16 pages for rebuilds
+		let currentPage = 1;       // Tracks active page number
+
+		/* Base catalogue dimensions (single sheet: 600x900, 2-page spread: 1200x900) */
+		const TOTAL_PAGES = 16;
 		const PAGE_WIDTH = 600;
 		const PAGE_HEIGHT = 900;
 
+		/*
+		 * Computes the largest flipbook width/height that fits inside #book-stage
+		 * without distorting the 2:3 single-page or 4:3 spread aspect ratio.
+		 */
 		function getFlipbookDimensions() {
-			const viewport = document.querySelector('.flipbook-viewport');
-			const style = getComputedStyle(viewport);
-			const availW = viewport.clientWidth
-				- parseFloat(style.paddingLeft)
-				- parseFloat(style.paddingRight);
-			const availH = viewport.clientHeight
-				- parseFloat(style.paddingTop)
-				- parseFloat(style.paddingBottom);
+			const stage = document.getElementById('book-stage');
+			const availW = stage.clientWidth;
+			const availH = stage.clientHeight;
 
+			/* Show 1 page on portrait or narrow screens; 2 pages on landscape/desktop */
 			const isNarrowOrPortrait = window.innerHeight > window.innerWidth || window.innerWidth < 640;
 			const display = isNarrowOrPortrait ? 'single' : 'double';
 
@@ -115,6 +226,7 @@
 				? (PAGE_WIDTH / PAGE_HEIGHT)
 				: ((PAGE_WIDTH * 2) / PAGE_HEIGHT);
 
+			/* Fit by width first, then clamp by height if too tall */
 			let width = availW;
 			let height = width / aspectRatio;
 
@@ -123,51 +235,192 @@
 				width = height * aspectRatio;
 			}
 
-			// Optional: cap max desktop size at original 1200x900
+			/* Cap maximum spread size on large desktop displays */
 			if (display === 'double' && width > 1200) {
 				width = 1200;
 				height = 900;
 			}
 
 			return {
-				width: Math.floor(width),
-				height: Math.floor(height),
+				width: Math.max(100, Math.floor(width)),
+				height: Math.max(150, Math.floor(height)),
 				display
 			};
 		}
 
-		function applyFlipbookSize() {
-			if (!turn) return;
-			const { width, height, display } = getFlipbookDimensions();
-
-			if (typeof turn.display === 'function') {
-				turn.display(display);
-			}
-			if (typeof turn.size === 'function') {
-				turn.size(width, height);
-			}
-			if (typeof turn.center === 'function') {
-				turn.center();
-			}
+		/*
+		 * Updates the page counter text and switches the Next button label to
+		 * "Restart" when the reader reaches the final page.
+		 */
+		function updateUI(page) {
+			currentPage = page || currentPage;
+			document.getElementById('page-indicator').textContent = `${currentPage} / ${TOTAL_PAGES}`;
+			const nextBtn = document.getElementById('next-btn');
+			nextBtn.textContent = currentPage >= TOTAL_PAGES ? 'Restart \u21ba' : 'Next \u203a';
 		}
 
-		window.addEventListener('DOMContentLoaded', () => {
+		/*
+		 * Safely queries the current page number across possible TurnJS API shapes.
+		 */
+		function getActivePage() {
+			if (turn && typeof turn.page === 'function') {
+				const p = turn.page();
+				if (typeof p === 'number') return p;
+			}
+			if (turn && typeof turn.page === 'number') {
+				return turn.page;
+			}
+			if (window.jQuery && typeof $('.flipbook').turn === 'function') {
+				const p = $('.flipbook').turn('page');
+				if (typeof p === 'number') return p;
+			}
+			return currentPage;
+		}
+
+		/*
+		 * Creates a new TurnJS instance at the specified starting page.
+		 */
+		function initTurnJS(startPage = 1) {
 			const { width, height, display } = getFlipbookDimensions();
 
 			turn = new TurnJS('.flipbook', {
 				width: width,
 				height: height,
 				display: display,
+				page: startPage,
 				elevation: 80,
 				gradients: true,
 				autoCenter: true,
-				acceleration: true
+				acceleration: true,
+				when: {
+					turned: function (e, page) {
+						updateUI(page);
+					}
+				}
 			});
+
+			updateUI(startPage);
+		}
+
+		/*
+		 * Destroys the current TurnJS instance, restores clean page markup, and
+		 * re-initializes the flipbook (used for reliable resets and resize fallback).
+		 */
+		function hardRebuild(startPage = 1) {
+			if (turn && typeof turn.destroy === 'function') {
+				try { turn.destroy(); } catch (err) {}
+			}
+			const container = document.querySelector('.flipbook-viewport .container');
+			container.innerHTML = `<div class="flipbook">${originalPagesHTML}</div>`;
+			initTurnJS(startPage);
+		}
+
+		/*
+		 * Returns the book to page 1. Attempts a smooth TurnJS page transition first,
+		 * falling back to hardRebuild(1) if the instance does not respond.
+		 */
+		function restartBook() {
+			if (turn && typeof turn.page === 'function') {
+				turn.page(1);
+				updateUI(1);
+				/* Verify the flip succeeded; if stuck, force a clean rebuild */
+				setTimeout(() => {
+					if (getActivePage() > 1) {
+						hardRebuild(1);
+					}
+				}, 300);
+				return;
+			}
+
+			if (window.jQuery && typeof $('.flipbook').turn === 'function') {
+				$('.flipbook').turn('page', 1);
+				updateUI(1);
+				return;
+			}
+
+			hardRebuild(1);
+		}
+
+		/*
+		 * Advances one page/spread forward, or restarts at page 1 if at the end.
+		 */
+		function goNext() {
+			const active = getActivePage();
+			if (active >= TOTAL_PAGES) {
+				restartBook();
+				return;
+			}
+			if (turn && typeof turn.next === 'function') {
+				turn.next();
+				setTimeout(() => updateUI(getActivePage()), 100);
+			} else if (window.jQuery && typeof $('.flipbook').turn === 'function') {
+				$('.flipbook').turn('next');
+			}
+		}
+
+		/*
+		 * Moves one page/spread backward.
+		 */
+		function goPrev() {
+			if (turn && typeof turn.previous === 'function') {
+				turn.previous();
+				setTimeout(() => updateUI(getActivePage()), 100);
+			} else if (window.jQuery && typeof $('.flipbook').turn === 'function') {
+				$('.flipbook').turn('previous');
+			}
+		}
+
+		/*
+		 * Resizes and switches single/double display mode after resize or rotation.
+		 */
+		function applyFlipbookSize() {
+			if (!turn) return;
+			const { width, height, display } = getFlipbookDimensions();
+
+			if (typeof turn.display === 'function' && typeof turn.size === 'function') {
+				turn.display(display);
+				turn.size(width, height);
+				if (typeof turn.center === 'function') turn.center();
+			} else {
+				/* Rebuild at the current page if live resizing is unsupported */
+				hardRebuild(getActivePage());
+			}
+		}
+
+		/* Initialize flipbook, button handlers, and swipe-to-restart on page load */
+		window.addEventListener('DOMContentLoaded', () => {
+			originalPagesHTML = document.querySelector('.flipbook').innerHTML;
+			initTurnJS(1);
+
+			document.getElementById('prev-btn').addEventListener('click', goPrev);
+			document.getElementById('next-btn').addEventListener('click', goNext);
+			document.getElementById('restart-btn').addEventListener('click', () => hardRebuild(1));
+
+			/* Detect a left swipe on the final page to loop back to page 1 */
+			const stage = document.getElementById('book-stage');
+			let touchStartX = 0;
+
+			stage.addEventListener('touchstart', (e) => {
+				if (e.touches.length === 1) {
+					touchStartX = e.touches[0].clientX;
+				}
+			}, { passive: true });
+
+			stage.addEventListener('touchend', (e) => {
+				if (e.changedTouches.length !== 1) return;
+				const dx = e.changedTouches[0].clientX - touchStartX;
+				if (dx < -50 && getActivePage() >= TOTAL_PAGES) {
+					restartBook();
+				}
+			}, { passive: true });
 		});
 
+		/*
+		 * Debounces resize and orientationchange events. A 150ms delay ensures
+		 * mobile browsers (especially iOS Safari) report updated viewport sizes.
+		 */
 		function scheduleResize() {
 			clearTimeout(resizeTimer);
-			// Small delay lets iOS/Android finish updating viewport dimensions after rotation
 			resizeTimer = setTimeout(() => {
 				requestAnimationFrame(applyFlipbookSize);
 			}, 150);
