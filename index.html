@@ -14,8 +14,8 @@
       phone / browser Back button steps backward through pages when launched
       from a mobile Home Screen.
     - On the final page (page 16), a centered #d5f229 loop-arrow badge sits
-      inside the bottom-right corner; tapping/clicking it or swiping left
-      loops back to page 1, while the left side turns backward normally.
+      above TurnJS's corner (z-index: 999); tapping/clicking it or swiping
+      left loops back to page 1, while the left side turns backward normally.
 
   Dependencies:
     - ./extras/jquery.min.js
@@ -70,8 +70,9 @@
 				max(8px, env(safe-area-inset-left));
 		}
 
-		/* Stage measured by JS to fit the flipbook inside available viewport space */
+		/* Stage measured by JS; relative positioning anchors the page-16 overlay */
 		.book-stage {
+			position: relative;
 			width: 100%;
 			height: 100%;
 			display: flex;
@@ -109,25 +110,17 @@
 		}
 
 		/*
-		 * Right-edge / right-corner loop trigger placed directly inside page 16.
-		 * Hidden until page 16 is active (.is-last-page on .flipbook-viewport).
-		 * Leaves the left ~70% of page 16 untouched for normal backward turns.
+		 * Right-edge / right-corner overlay positioned above TurnJS (z-index: 999)
+		 * and kept outside .flipbook so TurnJS's DOM cleanup never removes it.
+		 * Leaves the left ~70% of page 16 open for normal backward turns.
 		 */
 		.last-page-loop {
 			display: none;
 			position: absolute;
-			top: 0;
-			right: 0;
-			bottom: 0;
-			width: 30%;
-			z-index: 20;
+			z-index: 999;
 			cursor: pointer;
 			background: transparent;
 			touch-action: none;
-		}
-
-		.is-last-page .last-page-loop {
-			display: block;
 		}
 
 		/* Contrasting dark circular badge with centered #d5f229 SVG arrow */
@@ -187,7 +180,7 @@
 	<!-- Main responsive viewport -->
 	<div class="flipbook-viewport" id="flipbook-viewport">
 
-		<!-- Book stage containing the TurnJS flipbook -->
+		<!-- Book stage containing the TurnJS flipbook and page-16 loop overlay -->
 		<div class="book-stage" id="book-stage">
 			<div class="container">
 				<!-- Catalogue pages (1 through 16) -->
@@ -207,24 +200,24 @@
 					<div style="background-image:url('pages/13.jpg')"></div>
 					<div style="background-image:url('pages/14.jpg')"></div>
 					<div style="background-image:url('pages/15.jpg')"></div>
-					<div id="last-page" style="background-image:url('pages/16.jpg')">
-						<!-- Right-edge trigger inside page 16 itself so it always aligns with the corner -->
-						<div
-							class="last-page-loop"
-							id="last-page-loop"
-							role="button"
-							tabindex="0"
-							aria-label="Return to first page"
-						>
-							<span class="last-page-badge" aria-hidden="true">
-								<svg viewBox="0 0 24 24" fill="none" stroke="#d5f229" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
-									<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-									<path d="M21 3v5h-5" />
-								</svg>
-							</span>
-						</div>
-					</div>
+					<div style="background-image:url('pages/16.jpg')"></div>
 				</div>
+			</div>
+
+			<!-- Always stays in DOM; shown and aligned over page 16's right edge -->
+			<div
+				class="last-page-loop"
+				id="last-page-loop"
+				role="button"
+				tabindex="0"
+				aria-label="Return to first page"
+			>
+				<span class="last-page-badge" aria-hidden="true">
+					<svg viewBox="0 0 24 24" fill="none" stroke="#d5f229" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+						<path d="M21 3v5h-5" />
+					</svg>
+				</span>
 			</div>
 		</div>
 
@@ -239,7 +232,8 @@
 		     to resize and re-center live on mobile rotation without rebuilding.
 		   - Syncs page turns with window.history (#page-1 ... #page-16) so the
 		     phone / browser Back button steps backward through pages.
-		   - Uses turn.animation.turn(1) / turn.animation.prev for page-16 looping.
+		   - Keeps #last-page-loop outside .flipbook (z-index: 999) so TurnJS's
+		     6-page DOM recycling never removes it.
 		   ===================================================================== */
 
 		let turn;                       // Active TurnJS instance
@@ -261,6 +255,15 @@
 			if (!match) return 1;
 			const parsed = parseInt(match[1], 10);
 			return (parsed >= 1 && parsed <= TOTAL_PAGES) ? parsed : 1;
+		}
+
+		/*
+		 * Safe history helper so local file:// testing never throws SecurityError.
+		 */
+		function updateHistory(method, page) {
+			try {
+				window.history[method]({ page: page }, '', `#page-${page}`);
+			} catch (err) {}
 		}
 
 		/*
@@ -307,21 +310,61 @@
 		}
 
 		/*
-		 * Toggles the .is-last-page class so the corner badge shows only on page 16.
+		 * Positions #last-page-loop directly over page 16's right edge when active.
 		 */
-		function syncLastPageState(page) {
-			const viewport = document.getElementById('flipbook-viewport');
-			const active = page || (turn ? turn.page : 1);
-			viewport.classList.toggle('is-last-page', active >= TOTAL_PAGES);
+		function positionLastPageOverlay() {
+			const loopEl = document.getElementById('last-page-loop');
+			const stage = document.getElementById('book-stage');
+			if (!loopEl || !stage || !turn || turn.page < TOTAL_PAGES) {
+				if (loopEl) loopEl.style.display = 'none';
+				return;
+			}
+
+			/* TurnJS renders the active sheet inside .page-wrapper[page="16"] */
+			const pageWrap16 = document.querySelector('.flipbook .page-wrapper[page="16"]');
+			const flipbookEl = document.querySelector('.flipbook');
+			const stageRect = stage.getBoundingClientRect();
+			const wrapRect = pageWrap16 ? pageWrap16.getBoundingClientRect() : null;
+			const bookRect = flipbookEl ? flipbookEl.getBoundingClientRect() : null;
+
+			const targetRect = (wrapRect && wrapRect.width > 10) ? wrapRect : bookRect;
+			if (!targetRect || targetRect.width <= 0 || targetRect.height <= 0) return;
+
+			const stripWidth = Math.max(64, Math.round(targetRect.width * 0.3));
+			loopEl.style.left = `${Math.round(targetRect.right - stageRect.left - stripWidth)}px`;
+			loopEl.style.top = `${Math.round(targetRect.top - stageRect.top)}px`;
+			loopEl.style.width = `${stripWidth}px`;
+			loopEl.style.height = `${Math.round(targetRect.height)}px`;
+			loopEl.style.display = 'block';
 		}
 
 		/*
-		 * Loops back to page 1 with TurnJS animation.
+		 * Toggles and aligns the page-16 loop badge after TurnJS settles.
+		 */
+		function syncLastPageState(page) {
+			const active = page || (turn ? turn.page : 1);
+			if (active < TOTAL_PAGES) {
+				document.getElementById('last-page-loop').style.display = 'none';
+				return;
+			}
+
+			requestAnimationFrame(positionLastPageOverlay);
+			setTimeout(positionLastPageOverlay, 150);
+			setTimeout(positionLastPageOverlay, 450);
+		}
+
+		/*
+		 * Loops back to page 1 with TurnJS animation (with instant fallback).
 		 */
 		function goToFirstPage() {
 			if (!turn) return;
 			turn.animation.turn(1);
-			syncLastPageState(1);
+			setTimeout(() => {
+				if (turn && turn.page > 1 && !turn.animation.running) {
+					turn.page = 1;
+					syncLastPageState(1);
+				}
+			}, 700);
 		}
 
 		/*
@@ -351,7 +394,7 @@
 		window.addEventListener('DOMContentLoaded', () => {
 			const startPage = getInitialPageFromHash();
 			lastHistoryPage = startPage;
-			history.replaceState({ page: startPage }, '', `#page-${startPage}`);
+			updateHistory('replaceState', startPage);
 
 			const { width, height, display } = getFlipbookDimensions();
 
@@ -378,7 +421,7 @@
 
 						/* Record page turn so phone/browser Back steps back one page */
 						if (page !== lastHistoryPage) {
-							history.pushState({ page: page }, '', `#page-${page}`);
+							updateHistory('pushState', page);
 							lastHistoryPage = page;
 						}
 					}
@@ -390,14 +433,9 @@
 			const loopTrigger = document.getElementById('last-page-loop');
 			const stage = document.getElementById('book-stage');
 
-			/* Prevent TurnJS touchstart/mousedown from intercepting taps on the badge */
-			['touchstart', 'mousedown'].forEach((evt) => {
-				loopTrigger.addEventListener(evt, (e) => e.stopPropagation(), { passive: true });
-			});
-
 			/*
 			 * Right-corner loop zone on page 16:
-			 * - Tap / click or swipe left -> animates back to page 1.
+			 * - Tap / click or swipe left -> loops back to page 1.
 			 * - Swipe right -> turns backward to page 15 instead.
 			 */
 			let loopStartX = 0;
@@ -406,15 +444,17 @@
 			loopTrigger.addEventListener('pointerdown', (e) => {
 				loopStartX = e.clientX;
 				loopStartY = e.clientY;
+				e.stopPropagation();
 			});
 
 			loopTrigger.addEventListener('pointerup', (e) => {
 				const dx = e.clientX - loopStartX;
 				const dy = e.clientY - loopStartY;
+				e.stopPropagation();
 
 				if (dx > 35) {
 					goPrev();
-				} else if (dx < -15 || (Math.abs(dx) < 15 && Math.abs(dy) < 15)) {
+				} else if (dx < -15 || (Math.abs(dx) < 25 && Math.abs(dy) < 25)) {
 					goToFirstPage();
 				}
 			});
@@ -457,7 +497,6 @@
 
 			isHandlingPopstate = true;
 			clearTimeout(popstateTimer);
-			/* Safety fallback in case the turn animation is interrupted */
 			popstateTimer = setTimeout(() => {
 				isHandlingPopstate = false;
 			}, 800);
