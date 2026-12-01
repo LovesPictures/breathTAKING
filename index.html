@@ -2,10 +2,67 @@
 <html lang="en">
 
 <head>
-	<meta name="viewport" content="width = 1050, user-scalable = no" />
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+	<title>breathTAKING</title>
+
+	<style>
+		*, *::before, *::after {
+			box-sizing: border-box;
+		}
+
+		html, body {
+			width: 100%;
+			height: 100%;
+			margin: 0;
+			padding: 0;
+			overflow: hidden;
+			overscroll-behavior: none; /* Prevents mobile rubber-band / pull-to-refresh */
+			background-color: #fcfcfc;
+		}
+
+		.flipbook-viewport {
+			width: 100%;
+			height: 100dvh; /* Adapts cleanly as mobile address bars show/hide */
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			overflow: hidden;
+			touch-action: none; /* Improves touch-drag page flipping */
+			padding:
+				max(8px, env(safe-area-inset-top))
+				max(8px, env(safe-area-inset-right))
+				max(8px, env(safe-area-inset-bottom))
+				max(8px, env(safe-area-inset-left));
+		}
+
+		.flipbook-viewport .container {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+
+		.flipbook-viewport .page {
+			background-color: white;
+			background-repeat: no-repeat;
+			background-position: center;
+			background-size: 100% 100%;
+			box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
+		}
+
+		.flipbook-viewport .page img {
+			user-select: none;
+			margin: 0;
+		}
+
+		.flipbook-viewport .shadow {
+			transition: box-shadow 0.5s;
+			box-shadow: 0 0 20px #ccc;
+		}
+	</style>
+
 	<script type="text/javascript" src="./extras/jquery.min.js"></script>
 	<script type="text/javascript" src="./lib/turn5.min.js"></script>
-
 </head>
 
 <body>
@@ -32,78 +89,93 @@
 			</div>
 		</div>
 	</div>
-	<!-- overall sizing -->
+
 	<script type="text/javascript">
-		turn = new TurnJS('.flipbook', {
-			// Width
-			width: 1200,
-			// Height
-			height: 900,
-			// Elevation
-			elevation: 80,
-			// Enable gradients
-			gradients: true,
-			// Auto center this flipbook
-			autoCenter: true
+		let turn;
+		let resizeTimer;
+
+		// Single page is 600x900 (2:3). Double spread is 1200x900 (4:3).
+		const PAGE_WIDTH = 600;
+		const PAGE_HEIGHT = 900;
+
+		function getFlipbookDimensions() {
+			const viewport = document.querySelector('.flipbook-viewport');
+			const style = getComputedStyle(viewport);
+			const availW = viewport.clientWidth
+				- parseFloat(style.paddingLeft)
+				- parseFloat(style.paddingRight);
+			const availH = viewport.clientHeight
+				- parseFloat(style.paddingTop)
+				- parseFloat(style.paddingBottom);
+
+			const isNarrowOrPortrait = window.innerHeight > window.innerWidth || window.innerWidth < 640;
+			const display = isNarrowOrPortrait ? 'single' : 'double';
+
+			const aspectRatio = display === 'single'
+				? (PAGE_WIDTH / PAGE_HEIGHT)
+				: ((PAGE_WIDTH * 2) / PAGE_HEIGHT);
+
+			let width = availW;
+			let height = width / aspectRatio;
+
+			if (height > availH) {
+				height = availH;
+				width = height * aspectRatio;
+			}
+
+			// Optional: cap max desktop size at original 1200x900
+			if (display === 'double' && width > 1200) {
+				width = 1200;
+				height = 900;
+			}
+
+			return {
+				width: Math.floor(width),
+				height: Math.floor(height),
+				display
+			};
+		}
+
+		function applyFlipbookSize() {
+			if (!turn) return;
+			const { width, height, display } = getFlipbookDimensions();
+
+			if (typeof turn.display === 'function') {
+				turn.display(display);
+			}
+			if (typeof turn.size === 'function') {
+				turn.size(width, height);
+			}
+			if (typeof turn.center === 'function') {
+				turn.center();
+			}
+		}
+
+		window.addEventListener('DOMContentLoaded', () => {
+			const { width, height, display } = getFlipbookDimensions();
+
+			turn = new TurnJS('.flipbook', {
+				width: width,
+				height: height,
+				display: display,
+				elevation: 80,
+				gradients: true,
+				autoCenter: true,
+				acceleration: true
+			});
 		});
+
+		function scheduleResize() {
+			clearTimeout(resizeTimer);
+			// Small delay lets iOS/Android finish updating viewport dimensions after rotation
+			resizeTimer = setTimeout(() => {
+				requestAnimationFrame(applyFlipbookSize);
+			}, 150);
+		}
+
+		window.addEventListener('resize', scheduleResize);
+		window.addEventListener('orientationchange', scheduleResize);
 	</script>
-
-	<style>
-		body {
-			overflow: hidden;
-			background-color: #fcfcfc;
-			margin: 0;
-			padding: 0;
-		}
-
-		.flipbook-viewport {
-			overflow: hidden;
-			width: 100%;
-			height: 100%;
-		}
-
-
-		.flipbook-viewport .container {
-			position: absolute;
-			top: 50%;
-			left: 50%;
-			margin: auto;
-		}
-
-		/* starting postition */
-		.flipbook-viewport .flipbook {
-			width: 500px;
-			height: 1500px;
-			left: -650px;
-			/*left margine*/
-			/* adjust to centre on on the screen */
-			top: -450px;
-			/* adjust from the top */
-		}
-
-		.flipbook-viewport .page {
-			/* width: 700px;
-			height: 1500px; */
-			background-color: white;
-			background-repeat: no-repeat;
-			background-size: 100% 100%;
-		}
-
-		.flipbook .page {
-			box-shadow: 0 0 20px rgba(0, 0, 0, 0.2);
-		}
-
-		.flipbook-viewport .page img {
-			user-select: none;
-			margin: 0;
-		}
-
-		.flipbook-viewport .shadow {
-			transition: box-shadow 0.5s;
-			box-shadow: 0 0 20px #ccc;
-		}
-	</style>
-
 
 </body>
 
