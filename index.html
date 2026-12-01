@@ -1,4 +1,4 @@
- <!--
+<!--
   =============================================================================
   breathTAKING — Responsive Looping Exhibition Flipbook
   =============================================================================
@@ -11,9 +11,9 @@
     - Single-page mode in portrait / narrow mobile; double-page spread in
       landscape and desktop; updates automatically on device rotation.
     - Normal forward and backward page turning across all pages.
-    - On the final page (page 16), a subtle #d5f229 "↻" cue appears in the
-      bottom-right corner; clicking/tapping the right edge or swiping left
-      loops back to page 1, while the left side still turns backward normally.
+    - On the final page (page 16), a centered #d5f229 loop-arrow badge appears
+      in the bottom-right corner; clicking/tapping the right edge or swiping
+      left loops back to page 1, while the left side turns backward normally.
 
   Dependencies:
     - ./extras/jquery.min.js
@@ -120,34 +120,35 @@
 			touch-action: none;
 		}
 
-		/* Subtle #d5f229 loop arrow on a dark contrasting badge at bottom-right */
-		.last-page-hotspot::after {
-			content: "↻";
+		/* Contrasting dark circular badge with centered #d5f229 SVG arrow */
+		.last-page-badge {
 			position: absolute;
-			right: 10px;
-			bottom: 10px;
-			width: 30px;
-			height: 30px;
+			right: 12px;
+			bottom: 12px;
+			width: 42px;
+			height: 42px;
 			border-radius: 50%;
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			background: rgba(18, 18, 18, 0.85);
-			border: 1px solid rgba(213, 242, 41, 0.45);
-			box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-			color: #d5f229;
-			font-size: 16px;
-			font-weight: 600;
-			line-height: 1;
-			opacity: 0.85;
+			background: rgba(18, 18, 18, 0.88);
+			border: 1.5px solid rgba(213, 242, 41, 0.55);
+			box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+			opacity: 0.9;
 			transition: transform 0.2s ease, opacity 0.2s ease;
 			pointer-events: none;
 		}
 
-		.last-page-hotspot:hover::after,
-		.last-page-hotspot:active::after {
+		.last-page-badge svg {
+			width: 22px;
+			height: 22px;
+			display: block;
+		}
+
+		.last-page-hotspot:hover .last-page-badge,
+		.last-page-hotspot:active .last-page-badge {
 			opacity: 1;
-			transform: scale(1.1);
+			transform: scale(1.08);
 		}
 	</style>
 
@@ -185,14 +186,21 @@
 				</div>
 			</div>
 
-			<!-- Right-edge trigger active only on page 16 with #d5f229 corner cue -->
+			<!-- Right-edge trigger active only on page 16 with centered #d5f229 cue -->
 			<div
 				class="last-page-hotspot"
 				id="last-page-hotspot"
 				role="button"
 				tabindex="0"
 				aria-label="Return to first page"
-			></div>
+			>
+				<span class="last-page-badge" aria-hidden="true">
+					<svg viewBox="0 0 24 24" fill="none" stroke="#d5f229" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+						<path d="M21 3v5h-5" />
+					</svg>
+				</span>
+			</div>
 		</div>
 
 	</div>
@@ -219,6 +227,13 @@
 		const PAGE_HEIGHT = 900;
 
 		/*
+		 * Returns true when the layout should display a single page (portrait or narrow mobile).
+		 */
+		function isSinglePageMode() {
+			return window.innerHeight > window.innerWidth || window.innerWidth < 640;
+		}
+
+		/*
 		 * Calculates optimal flipbook dimensions and display mode ('single' vs
 		 * 'double') from the available #book-stage size.
 		 */
@@ -227,9 +242,7 @@
 			const availW = stage.clientWidth;
 			const availH = stage.clientHeight;
 
-			/* Single sheet on portrait/narrow mobile; 2-page spread on landscape/desktop */
-			const isNarrowOrPortrait = window.innerHeight > window.innerWidth || window.innerWidth < 640;
-			const display = isNarrowOrPortrait ? 'single' : 'double';
+			const display = isSinglePageMode() ? 'single' : 'double';
 
 			const aspectRatio = display === 'single'
 				? (PAGE_WIDTH / PAGE_HEIGHT)
@@ -277,11 +290,17 @@
 			const lastRect = lastPageEl ? lastPageEl.getBoundingClientRect() : null;
 			const bookRect = flipbookEl ? flipbookEl.getBoundingClientRect() : null;
 
-			/* Prefer the actual page 16 element bounds; fall back to .flipbook bounds */
-			const targetRect = (lastRect && lastRect.width > 10) ? lastRect : bookRect;
+			/*
+			 * In single-page mobile mode, .flipbook matches the exact visible page
+			 * frame; in double-page mode, #last-page tracks the active sheet position.
+			 */
+			const targetRect = (!isSinglePageMode() && lastRect && lastRect.width > 10)
+				? lastRect
+				: (bookRect || lastRect);
+
 			if (!targetRect || targetRect.width <= 0 || targetRect.height <= 0) return;
 
-			const stripWidth = Math.max(48, Math.round(targetRect.width * 0.28));
+			const stripWidth = Math.max(56, Math.round(targetRect.width * 0.28));
 			hotspot.style.left = `${Math.round(targetRect.right - stageRect.left - stripWidth)}px`;
 			hotspot.style.top = `${Math.round(targetRect.top - stageRect.top)}px`;
 			hotspot.style.width = `${stripWidth}px`;
@@ -297,9 +316,10 @@
 			const isLast = currentPage >= TOTAL_PAGES;
 
 			updateLastPageHotspot(isLast);
-			/* Re-align after TurnJS completes any autoCenter animation */
+			/* Re-align after TurnJS completes any flip or autoCenter animation */
 			if (isLast) {
 				setTimeout(() => updateLastPageHotspot(currentPage >= TOTAL_PAGES), 250);
+				setTimeout(() => updateLastPageHotspot(currentPage >= TOTAL_PAGES), 600);
 			}
 		}
 
