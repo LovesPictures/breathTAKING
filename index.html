@@ -10,11 +10,12 @@
     - Responsive sizing using 100dvh and safe-area insets for mobile screens.
     - Live switching between single-page mode (portrait / narrow mobile) and
       double-page spread mode (landscape / desktop) using TurnJS 5 setters.
-    - Normal forward and backward page turning across all pages.
+    - Syncs page turns with browser history (#page-1 ... #page-16) so the
+      phone / browser Back button steps backward through pages when launched
+      from a mobile Home Screen.
     - On the final page (page 16), a centered #d5f229 loop-arrow badge sits
-      inside the bottom-right corner of page 16 itself; tapping/clicking the
-      right edge or swiping left loops back to page 1, while the left side
-      turns backward normally.
+      inside the bottom-right corner; tapping/clicking it or swiping left
+      loops back to page 1, while the left side turns backward normally.
 
   Dependencies:
     - ./extras/jquery.min.js
@@ -236,16 +237,31 @@
 		     2:3 single-page and 4:3 spread aspect ratios.
 		   - Uses turn.settings.display, turn.pages.size, and turn.jQueryObject
 		     to resize and re-center live on mobile rotation without rebuilding.
+		   - Syncs page turns with window.history (#page-1 ... #page-16) so the
+		     phone / browser Back button steps backward through pages.
 		   - Uses turn.animation.turn(1) / turn.animation.prev for page-16 looping.
 		   ===================================================================== */
 
-		let turn;        // Active TurnJS instance
-		let resizeTimer; // Debounce timer for resize / rotation
+		let turn;                       // Active TurnJS instance
+		let resizeTimer;                // Debounce timer for resize / rotation
+		let lastHistoryPage = 1;        // Last page recorded in browser history
+		let isHandlingPopstate = false; // Prevents pushState loops during Back navigation
+		let popstateTimer;              // Safety timeout to clear popstate flag
 
 		/* Base catalogue dimensions (single sheet: 600x900, spread: 1200x900) */
 		const TOTAL_PAGES = 16;
 		const PAGE_WIDTH = 600;
 		const PAGE_HEIGHT = 900;
+
+		/*
+		 * Reads initial page number from URL hash (e.g. #page-4) if present.
+		 */
+		function getInitialPageFromHash() {
+			const match = window.location.hash.match(/^#page-(\d+)$/);
+			if (!match) return 1;
+			const parsed = parseInt(match[1], 10);
+			return (parsed >= 1 && parsed <= TOTAL_PAGES) ? parsed : 1;
+		}
 
 		/*
 		 * Returns 'single' on portrait or narrow screens; 'double' on landscape/desktop.
@@ -331,14 +347,19 @@
 			syncLastPageState(turn.page);
 		}
 
-		/* Initialize TurnJS and page-16 loop interactions on page load */
+		/* Initialize TurnJS, browser history sync, and page-16 loop interactions */
 		window.addEventListener('DOMContentLoaded', () => {
+			const startPage = getInitialPageFromHash();
+			lastHistoryPage = startPage;
+			history.replaceState({ page: startPage }, '', `#page-${startPage}`);
+
 			const { width, height, display } = getFlipbookDimensions();
 
 			turn = new TurnJS('.flipbook', {
 				width: width,
 				height: height,
 				display: display,
+				page: startPage,
 				elevation: 80,
 				gradients: true,
 				autoCenter: true,
@@ -346,6 +367,20 @@
 				when: {
 					turned: function (e, page) {
 						syncLastPageState(page);
+
+						/* When triggered by Back/Forward button, clear flag without pushing */
+						if (isHandlingPopstate) {
+							clearTimeout(popstateTimer);
+							isHandlingPopstate = false;
+							lastHistoryPage = page;
+							return;
+						}
+
+						/* Record page turn so phone/browser Back steps back one page */
+						if (page !== lastHistoryPage) {
+							history.pushState({ page: page }, '', `#page-${page}`);
+							lastHistoryPage = page;
+						}
 					}
 				}
 			});
@@ -405,6 +440,30 @@
 					goToFirstPage();
 				}
 			});
+		});
+
+		/*
+		 * Handles the phone / browser Back and Forward buttons via popstate.
+		 */
+		window.addEventListener('popstate', (e) => {
+			if (!turn) return;
+			const targetPage = (e.state && e.state.page) ? e.state.page : getInitialPageFromHash();
+
+			if (turn.page === targetPage) {
+				lastHistoryPage = targetPage;
+				syncLastPageState(targetPage);
+				return;
+			}
+
+			isHandlingPopstate = true;
+			clearTimeout(popstateTimer);
+			/* Safety fallback in case the turn animation is interrupted */
+			popstateTimer = setTimeout(() => {
+				isHandlingPopstate = false;
+			}, 800);
+
+			turn.animation.turn(targetPage);
+			syncLastPageState(targetPage);
 		});
 
 		/*
